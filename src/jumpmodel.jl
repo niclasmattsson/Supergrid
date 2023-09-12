@@ -6,8 +6,9 @@ function initjumpmodel(options)
         # https://www.ibm.com/support/knowledgecenter/SSSA5P_12.8.0/ilog.odms.cplex.help/CPLEX/UsrMan/topics/cont_optim/barrier/19_tuning_title_synopsis.html
         m = Model(CPLEX.Optimizer)
         set_optimizer_attributes(m, "CPXPARAM_LPMethod"=>4, "CPXPARAM_Threads"=>threads,
-            "CPXPARAM_Read_Scale"=>1, "CPXPARAM_Preprocessing_Dual"=>-1, "CPXPARAM_Barrier_Crossover"=>-1,
+            "CPXPARAM_Read_Scale"=>1, "CPXPARAM_Preprocessing_Dual"=>-1, "CPXPARAM_SolutionType"=>2,
             "CPXPARAM_Emphasis_Numerical"=>1, "CPXPARAM_ScreenOutput"=>Int(showsolverlog))
+                    # "CPXPARAM_Barrier_Crossover"=>0,   # crossover type: 0 = auto primal/dual
                     # "CPXPARAM_Barrier_ConvergeTol"=>1e-8 (default), "CPXPARAM_Barrier_Display"=>2,
                     # "CPXPARAM_Barrier_Crossover"=>-1 or 2, "CPXPARAM_Emphasis_Memory"=>1,
                     # Tom: "CPXPARAM_Barrier_ColNonzeros"=>200, "CPXPARAM_Preprocessing_Fill"=>0 (doesn't help)

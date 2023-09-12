@@ -131,7 +131,7 @@ function analyzeresults(results::Results)
     # prices = [getdual(ElecDemand[r,h]) for r in REGION, h in HOUR]
     # prices = NamedArray([getdual(ElecDemand[r,h]) for r in REGION, h in HOUR], (REGION, collect(HOUR)))       # €/kWh
 
-    plotly()
+    # plotly()
 
     @unpack palette, labellookup, displaytechs = CHARTTECHS
     techlabels = [labellookup[k] for r=1:1, k in displaytechs]

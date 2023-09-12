@@ -1,6 +1,6 @@
 using Plots, JLD2, FileIO, Plots.PlotMeasures
 
-plotly()
+# plotly()
 
 function CAnucleartest()
     # resultslist = Dict()

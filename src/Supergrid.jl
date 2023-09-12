@@ -3,7 +3,7 @@ module Supergrid
 export runmodel, buildmodel, readresults, saveresults, analyzeresults, listresults, loadresults, makesets, makeparameters,
         fix_timezone_error, chart_energymix_scenarios
 
-using JuMP, CPLEX, Gurobi, GLPKMathProgInterface, GLPK, Clp, Parameters, AxisArrays, Plots, JLD2, Statistics
+using JuMP, CPLEX, Gurobi, GLPK, Clp, Parameters, AxisArrays, Plots, JLD2, Statistics
 
 include("helperfunctions.jl")
 include("types.jl")
@@ -90,7 +90,7 @@ function runmodel(; name="", group="", optionlist...)       # carbon tax in €/
 
     #writeMPS(model, "model3.mps")
     if model.options[:solver] == :cplex
-        println("\nSolving model using CPLEX version $(CPLEX.version())...")
+        println("\nSolving model using CPLEX...")
     else
         println("\nSolving model...")
     end
