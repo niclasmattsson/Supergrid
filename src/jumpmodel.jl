@@ -14,8 +14,8 @@ function initjumpmodel(options)
                     # Tom: "CPXPARAM_Barrier_ColNonzeros"=>200, "CPXPARAM_Preprocessing_Fill"=>0 (doesn't help)
     elseif solver == :gurobi
         m = Model(Gurobi.Optimizer)
-        set_optimizer_attributes(m, "Method"=>2, "Threads"=>threads,
-            "NumericFocus"=>2, "ScaleFlag"=>3, "Crossover"=>0)
+        set_optimizer_attributes(m, "Method"=>2, "Threads"=>threads, "Crossover"=>0)
+            # "NumericFocus"=>2, "ScaleFlag"=>3, "Crossover"=>0)
             # "OptimalityTol"=>1e-9, "FeasibilityTol"=>1e-9, "NumericFocus"=>0-3, "ScaleFlag"=>-1-3
     elseif solver == :glpk
         m = Model(GLPK.Optimizer)
