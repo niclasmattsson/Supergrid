@@ -19,7 +19,7 @@ end
 # :NOR,:FRA,:GER,:UK,:MED,:BAL,:SPA,:CEN,:BUK,:TCC,:KZK,:CAS,:RU_C,:RU_SW,:RU_VL,:CH_N,:CH_NE,:CH_E,:CH_SC,:CH_SW,:CH_NW
 
 function makesets(hourinfo, options)
-    @unpack regionset, disableregions = options
+    (; regionset, disableregions) = options
     inputdata = getdatafolder(options)
     distancevars = matread(joinpath(inputdata, "distances_$regionset.mat"))
     dataregions = Symbol.(vec(distancevars["regionlist"]))
@@ -28,7 +28,7 @@ function makesets(hourinfo, options)
 end
 
 function makesets(REGION, dataregions, hourinfo, options)
-    @unpack datayear, regionset = options
+    (; datayear, regionset) = options
     techdata = Dict(
         :name => [:pv,  :pvroof, :csp,     :wind, :offwind, :hydro,    :coal,    :gasGT,   :gasCCGT, :bioGT,   :bioCCGT, :nuclear, :battery],
         :type => [:vre, :vre,    :storage, :vre,  :vre,     :storage,  :thermal, :thermal, :thermal, :thermal, :thermal, :thermal, :storage],
@@ -68,7 +68,26 @@ function makesets(REGION, dataregions, hourinfo, options)
 
     HOUR = 1:(24*Dates.daysinyear(datayear)÷hourinfo.hours)
 
-    return Sets(REGION, FUEL, TECH, CLASS, STORAGECLASS, HOUR, techtype, techfuel, reservoirclass, dataregions)
+    return (; REGION, FUEL, TECH, CLASS, STORAGECLASS, HOUR, techtype, techfuel, reservoirclass, dataregions)
+end
+
+# struct HourSampling
+#     hours           ::Int           # unit: hours/period
+#     selectdays      ::Int
+#     skipdays        ::Int
+#     hoursperperiod  ::Float64       # not same as hours because cycles/year maybe not integer
+#     hourindexes     ::Vector{Int}   # select indexes before using hours to sample hours
+# end
+
+function makehourinfo(options)
+    (; hours, selectdays, skipdays) = options
+    @assert hours in (1,2,3,4,6) "hours must be one of (1,2,3,4,6)"
+    hourspercycle = (selectdays + skipdays) * 24
+    cyclesperyear = floor(Int, 8760/hourspercycle)
+    periodsperyear = cyclesperyear * hourspercycle / hours
+    hoursperperiod = 8760 / periodsperyear * (1 + skipdays/selectdays)
+    hourindexes = [(c-1)*hourspercycle + h for c=1:cyclesperyear for h=1:hourspercycle if h <= selectdays*24]
+    return (; hours, selectdays, skipdays, hoursperperiod, hourindexes)
 end
 
 # resample hour dimension of array a (indicated by hourdim) using hourindexes in hourinfo structure,
@@ -100,8 +119,8 @@ end
 CRF(r,T) = r / (1 - 1/(1+r)^T)
 
 function makeparameters(sets, options, hourinfo)
-    @unpack REGION, FUEL, TECH, CLASS, HOUR, dataregions = sets
-    @unpack discountrate, datayear, regionset, solarwindarea, islandindexes, inputdatasuffix = options
+    (; REGION, FUEL, TECH, CLASS, HOUR, dataregions) = sets
+    (; discountrate, datayear, regionset, solarwindarea, islandindexes, inputdatasuffix) = options
 
     hoursperyear = 24 * Dates.daysinyear(datayear)
     hoursperperiod = Int(hourinfo.hoursperperiod)
@@ -317,7 +336,7 @@ function makeparameters(sets, options, hourinfo)
     #   display(plot(qq./maximum(qq,dims=1), size=(1850,950)))
     # end
 
-    return Params(cf, transmissionlosses, demand, hydrocapacity, cfhydroinflow, classlimits, transmissionislands,
+    return (; cf, transmissionlosses, demand, hydrocapacity, cfhydroinflow, classlimits, transmissionislands,
         efficiency, rampingrate, dischargetime, initialstoragelevel, minflow_existinghydro, emissionsCO2, fuelcost,
         variablecost, smalltransmissionpenalty, investcost, crf, fixedcost, transmissioninvestcost, transmissionfixedcost,
         hydroeleccost, solarcombinedarea, pv_density, csp_density, cspsolarmultiple)

@@ -416,7 +416,7 @@ end
 function iew_readscenariodata(resultname, resultsfile)
     println(resultname, " ", resultsfile)
     results = loadresults(resultname, resultsfile=resultsfile)
-    @unpack TECH, REGION, CLASS, HOUR = results.sets
+    (; TECH, REGION, CLASS, HOUR) = results.sets
     hoursperperiod = results.hourinfo.hoursperperiod
     totaldemand = sum(results.params[:demand])
     totalelec = [sum(sum(results.Electricity[k,c]) for c in CLASS[k]) for k in TECH]

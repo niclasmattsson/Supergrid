@@ -1,5 +1,5 @@
 function initjumpmodel(options)
-    @unpack solver, threads, showsolverlog = options
+    (; solver, threads, showsolverlog) = options
     if solver == :cplex
         # https://www.ibm.com/support/knowledgecenter/SSSA5P_12.6.0/ilog.odms.studio.help/CPLEX/ReleaseNotes/topics/releasenotes126/newParameterNames.html
         # https://www.ibm.com/support/knowledgecenter/SSSA5P_12.8.0/ilog.odms.cplex.help/CPLEX/Parameters/topics/introListAlpha.html
@@ -30,7 +30,7 @@ function initjumpmodel(options)
 end
 
 function makevariables(m, sets)
-    @unpack REGION, FUEL, TECH, CLASS, STORAGECLASS, HOUR, techtype = sets
+    (; REGION, FUEL, TECH, CLASS, STORAGECLASS, HOUR, techtype) = sets
 
     storagetechs = [k for k in TECH if techtype[k] == :storage]
 
@@ -48,15 +48,15 @@ function makevariables(m, sets)
         SolarCapacity[r in REGION, k in [:pv, :csp], pv in CLASS[:pv], csp in CLASS[:csp]] >= 0     # GW elec
     end #variables
 
-    return Vars(Systemcost, CO2emissions, FuelUse, Electricity, AnnualGeneration, Charging, StorageLevel,
+    return (; Systemcost, CO2emissions, FuelUse, Electricity, AnnualGeneration, Charging, StorageLevel,
                     Transmission, TransmissionCapacity, Capacity, SolarCapacity)
 end
 
 function setbounds(sets, params, vars, options)
-    @unpack REGION, TECH, CLASS, techtype = sets
-    @unpack Capacity, TransmissionCapacity = vars
-    @unpack classlimits, hydrocapacity, transmissionislands, demand = params
-    @unpack hydroinvestmentsallowed, nuclearallowed, transmissionallowed, disabletechs = options
+    (; REGION, TECH, CLASS, techtype) = sets
+    (; Capacity, TransmissionCapacity) = vars
+    (; classlimits, hydrocapacity, transmissionislands, demand) = params
+    (; hydroinvestmentsallowed, nuclearallowed, transmissionallowed, disabletechs) = options
     for r in REGION, k in TECH
         if techtype[k] == :vre || k == :csp
             for c in CLASS[k]
@@ -93,15 +93,15 @@ function setbounds(sets, params, vars, options)
 end
 
 function makeconstraints(m, sets, params, vars, hourinfo, options)
-    @unpack REGION, FUEL, TECH, CLASS, STORAGECLASS, HOUR, techtype, techfuel, reservoirclass = sets
-    @unpack cf, transmissionlosses, demand, cfhydroinflow, efficiency, rampingrate, dischargetime, initialstoragelevel,
+    (; REGION, FUEL, TECH, CLASS, STORAGECLASS, HOUR, techtype, techfuel, reservoirclass) = sets
+    (; cf, transmissionlosses, demand, cfhydroinflow, efficiency, rampingrate, dischargetime, initialstoragelevel,
             minflow_existinghydro, emissionsCO2, fuelcost, variablecost, smalltransmissionpenalty, investcost, crf, fixedcost,
             transmissioninvestcost, transmissionfixedcost, hydroeleccost, solarcombinedarea,
-            pv_density, csp_density, cspsolarmultiple = params
-    @unpack Systemcost, CO2emissions, FuelUse, Electricity, AnnualGeneration, Charging, StorageLevel,
-            Transmission, TransmissionCapacity, Capacity, SolarCapacity = vars
-    @unpack hoursperperiod = hourinfo
-    @unpack carbontax, carboncap, rampingconstraints, maxbioenergy, globalnuclearlimit = options
+            pv_density, csp_density, cspsolarmultiple) = params
+    (; Systemcost, CO2emissions, FuelUse, Electricity, AnnualGeneration, Charging, StorageLevel,
+            Transmission, TransmissionCapacity, Capacity, SolarCapacity) = vars
+    (; hoursperperiod) = hourinfo
+    (; carbontax, carboncap, rampingconstraints, maxbioenergy, globalnuclearlimit) = options
 
     storagetechs = [k for k in TECH if techtype[k] == :storage]
 
@@ -218,14 +218,14 @@ function makeconstraints(m, sets, params, vars, hourinfo, options)
         end
     end
 
-    return Constraints(ElecCapacity, ElecDemand, RampingDown, RampingUp, StorageBalance, MaxStorageCapacity, InitialStorageLevel,
+    return (; ElecCapacity, ElecDemand, RampingDown, RampingUp, StorageBalance, MaxStorageCapacity, InitialStorageLevel,
                 MaxTransmissionCapacity, TwoWayStreet, NoTransmission, NoCharging, ChargingNeedsBattery,
                 Calculate_AnnualGeneration, Calculate_FuelUse, TotalCO2, Totalcosts)
 end
 
 function makeobjective(m, sets, vars)
-    @unpack REGION = sets
-    @unpack Systemcost = vars
+    (; REGION) = sets
+    (; Systemcost) = vars
 
     @objective m Min begin
         sum(Systemcost[r] for r in REGION)

@@ -8,13 +8,13 @@ AxisArrays.AxisArray(daa::Containers.DenseAxisArray) = AxisArray(daa.data, daa.a
 # Convert a SparseAxisArray to an AxisArray. Uses current SparseAxisArray internals.
 getdict(saa::Containers.SparseAxisArray) = saa.data
 
-function readresults(model::ModelInfo, status::Symbol)
-    @unpack REGION, TECH, CLASS, HOUR, techtype, STORAGECLASS = model.sets
-    @unpack Systemcost, CO2emissions, FuelUse, Electricity, Charging, StorageLevel, Transmission, TransmissionCapacity, Capacity = model.vars
-    @unpack demand, classlimits, hydrocapacity = model.params
+function readresults(model, status::Symbol)
+    (; REGION, TECH, CLASS, HOUR, techtype, STORAGECLASS) = model.sets
+    (; Systemcost, CO2emissions, FuelUse, Electricity, Charging, StorageLevel, Transmission, TransmissionCapacity, Capacity) = model.vars
+    (; demand, classlimits, hydrocapacity) = model.params
     storagetechs = [k for k in TECH if techtype[k] == :storage]
 
-    params = Dict(:demand => demand, :classlimits => classlimits, :hydrocapacity => hydrocapacity)
+    params = (; demand, classlimits, hydrocapacity)
 
     cost = AxisArray(value.(Systemcost))
     emis = AxisArray(value.(CO2emissions))
@@ -28,10 +28,11 @@ function readresults(model::ModelInfo, status::Symbol)
     transmissioncapac = AxisArray(value.(TransmissionCapacity))
     capac = getdict(value.(Capacity))
 
-    return Results(status, model.options, model.hourinfo, model.sets, params, cost, emis, fuel, elec, charge, storage, transmission, transmissioncapac, capac)
+    return (; status, model.options, model.hourinfo, model.sets, params, Systemcost=cost, CO2emissions=emis, FuelUse=fuel, Electricity=elec,
+                Charging=charge, StorageLevel=storage, Transmission=transmission, TransmissionCapacity=transmissioncapac, Capacity=capac)
 end
 
-function saveresults(results::Results, runname; resultsfile="", group="", compress=true)
+function saveresults(results, runname; resultsfile="", group="", compress=true)
     isempty(resultsfile) && return nothing
     if !isempty(group) && group[end] != '/'
         group *= "/"
@@ -48,9 +49,6 @@ function saveresults(results::Results, runname; resultsfile="", group="", compre
 end
 
 function listresults(; resultsfile="results.jld2", group="")
-    if !isempty(group) && group[end] != '/'
-        group *= "/"
-    end
     JLD2.jldopen(resultsfile, "r") do file
         return keys(file)
     end
@@ -77,8 +75,8 @@ function loadresults(runname::String; resultsfile="results.jld2", group="")
     return results
 end
 
-const CHARTTECHS = Dict(
-    :palette => [
+const CHARTTECHS = (
+    palette = [
         #RGB([68,131,208]/255...),  #hydroRoR
         RGB([216,137,255]/255...),  #nuclear            or RGBA{Float64}(0.76444,0.444112,0.824298,1.0)
         RGB([119,112,71]/255...),   #coal
@@ -96,18 +94,18 @@ const CHARTTECHS = Dict(
         RGB([157,87,205]/255...)    #battery
     ],
 
-    :labellookup => Dict(:nuclear => "nuclear", :coal => "coal", :wind => "onshore wind", :offwind => "offshore wind",
+    labellookup = Dict(:nuclear => "nuclear", :coal => "coal", :wind => "onshore wind", :offwind => "offshore wind",
         :csp => "CSP", :pv => "PV plant", :pvroof => "PV rooftop", :gasCCGT => "gas CCGT", :bioCCGT => "bio CCGT",
         :hydro => "hydro", :bioGT => "bio GT", :gasGT => "gas GT", :battery => "battery"),
 
-    :displaytechs => [:nuclear, :coal, :wind, :offwind, :csp, :pv, :pvroof, :gasCCGT, :bioCCGT, :hydro, :bioGT, :gasGT, :battery]
+    displaytechs = [:nuclear, :coal, :wind, :offwind, :csp, :pv, :pvroof, :gasCCGT, :bioCCGT, :hydro, :bioGT, :gasGT, :battery]
 )
 
 
-function analyzeresults(results::Results)
-    @unpack REGION, FUEL, TECH, CLASS, HOUR, techtype, STORAGECLASS = results.sets
-    @unpack demand, classlimits, hydrocapacity = results.params
-    @unpack CO2emissions, FuelUse, Electricity, Transmission, Capacity, TransmissionCapacity, Charging, StorageLevel, Systemcost = results
+function analyzeresults(results)
+    (; REGION, FUEL, TECH, CLASS, HOUR, techtype, STORAGECLASS) = results.sets
+    (; demand, classlimits, hydrocapacity) = results.params
+    (; CO2emissions, FuelUse, Electricity, Transmission, Capacity, TransmissionCapacity, Charging, StorageLevel, Systemcost) = results
     
     hoursperperiod = results.hourinfo.hoursperperiod
 
@@ -133,7 +131,7 @@ function analyzeresults(results::Results)
 
     # plotly()
 
-    @unpack palette, labellookup, displaytechs = CHARTTECHS
+    (; palette, labellookup, displaytechs) = CHARTTECHS
     techlabels = [labellookup[k] for r=1:1, k in displaytechs]
     displayorder = [i for (i,k) in enumerate(TECH), d in displaytechs if d == k]
 
@@ -285,12 +283,12 @@ function readscenariodata(resultname, resultsfile)
     println()
     display(round.(Int, tcapac))
 
-    @unpack TECH, REGION, CLASS, HOUR = results.sets
+    (; TECH, REGION, CLASS, HOUR) = results.sets
     hoursperperiod = results.hourinfo.hoursperperiod
     totaldemand = sum(results.params[:demand])
     totalelec = [sum(sum(results.Electricity[k,c]) for c in CLASS[k]) for k in TECH]
 
-    @unpack palette, labellookup, displaytechs = CHARTTECHS
+    (; palette, labellookup, displaytechs) = CHARTTECHS
     techlabels = [labellookup[k] for r=1:1, k in displaytechs]
     displayorder = [i for (i,k) in enumerate(TECH), d in displaytechs if d == k]
 
