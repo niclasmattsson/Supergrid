@@ -36,7 +36,8 @@ defaultoptions() = (
     disabletechs = [],
     disableregions = [],
     datafolder = "",                  # Full path to GIS input data. Set to "" to use the folder in HOMEDIR/.GlobalEnergyGIS_config.
-    resultsfile = "results.jld2"      # use "" to skip saving the results in the database
+    resultsfile = "results.jld2",      # use "" to skip saving the results in the database
+    fixedcapacityrun = ""             # if nonempty, fix Capacity and TransmissionCapacity from this named run (pure dispatch mode)
 )
 
 function autorunname(options)
@@ -67,18 +68,46 @@ function buildsetsparams(; optionlist...)
 end
 
 function buildvarsmodel(options, hourinfo, sets, params)
+    (; resultsfile, fixedcapacityrun) = options
     println("\nBuilding model...")
     modelname = initjumpmodel(options)
     print("  - variables:   ")
     @time vars = makevariables(modelname, sets)
     print("  - extra bounds:")
     @time setbounds(sets, params, vars, options)
+    if !isempty(options[:fixedcapacityrun])
+        print("  - fixed capacities from run '$fixedcapacityrun' in '$resultsfile'.")
+        @time fixcapacities!(vars, sets, options)
+    end
     print("  - constraints: ")
     @time constraints = makeconstraints(modelname, sets, params, vars, hourinfo, options)
     print("  - objective:   ")
     @time makeobjective(modelname, sets, vars)
 
     return (; modelname, sets, params, vars, constraints, hourinfo, options) 
+end
+
+function fixcapacities!(vars, sets, options)
+    (; Capacity, TransmissionCapacity) = vars
+    (; REGION, TECH, CLASS) = sets
+    (; resultsfile, fixedcapacityrun) = options
+
+    prevresults = loadresults(fixedcapacityrun; resultsfile=resultsfile)
+    if prevresults === nothing
+        error("fixedcapacityrun: run '$fixedcapacityrun' not found in '$resultsfile'.")
+    end
+
+    prevcapac = prevresults.Capacity
+    prevtcapac = prevresults.TransmissionCapacity
+
+    for r in REGION, k in TECH, c in CLASS[k]
+        val = get(prevcapac, (r, k, c), 0.0)
+        fix(Capacity[r,k,c], val; force=true)
+    end
+    for r1 in REGION, r2 in REGION
+        val = prevtcapac[r1, r2]
+        fix(TransmissionCapacity[r1,r2], val; force=true)
+    end
 end
 
 # BASIC USAGE: (carbon tax 50 €/ton CO2, 3-hour time periods)
