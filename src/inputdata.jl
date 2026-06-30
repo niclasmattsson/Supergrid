@@ -30,9 +30,9 @@ end
 function makesets(REGION, dataregions, hourinfo, options)
     (; datayear, regionset) = options
     techdata = Dict(
-        :name => [:pv,  :pvroof, :csp,     :wind, :offwind, :hydro,    :coal,    :gasGT,   :gasCCGT, :bioGT,   :bioCCGT, :nuclear, :battery],
-        :type => [:vre, :vre,    :storage, :vre,  :vre,     :storage,  :thermal, :thermal, :thermal, :thermal, :thermal, :thermal, :storage],
-        :fuel => [:_,   :_,      :_,       :_,    :_,       :_,        :coal,    :gas,     :gas,     :biogas,  :biogas,  :uranium, :_]
+        :name => [:pv,  :pvroof, :wind, :offwind, :hydro,    :coal,    :gasGT,   :gasCCGT, :bioGT,   :bioCCGT, :nuclear, :battery],
+        :type => [:vre, :vre,    :vre,  :vre,     :storage,  :thermal, :thermal, :thermal, :thermal, :thermal, :thermal, :storage],
+        :fuel => [:_,   :_,      :_,    :_,       :_,        :coal,    :gas,     :gas,     :biogas,  :biogas,  :uranium, :_]
     )
 
     inputdata = getdatafolder(options)
@@ -52,12 +52,11 @@ function makesets(REGION, dataregions, hourinfo, options)
     FUEL = [:_, :coal, :gas, :biogas, :uranium]
     CLASS = Dict(k =>
         k == :hydro ? hydroclass :
-        k == :csp || techtype[k] == :vre ? vreclass :
+        techtype[k] == :vre ? vreclass :
         noclass for k in TECH)
     CLASS[:transmission] = noclass
     STORAGECLASS = Dict(k => [:_] for k in TECH)
     STORAGECLASS[:hydro] = [:x0;  Symbol.(reservoirs)]
-    STORAGECLASS[:csp] = vreclass
 
     reservoirclass = Dict(r => [Symbol("$r$number") for number = 1:ncostclasses] for r in Symbol.(reservoirs))
     reservoirclass[:x0] = [:x0]
@@ -127,8 +126,6 @@ function makeparameters(sets, options, hourinfo)
 
     initialstoragelevel = 0.7       # make this tech dependent later
     minflow_existinghydro = 0.4
-    cspsolarmultiple = 3.0          # peak capacity of collectors divided by turbine power
-    cspthermalstoragehours = 12
 
     numregions = length(REGION)
     nhours = length(HOUR)
@@ -151,7 +148,7 @@ function makeparameters(sets, options, hourinfo)
     hydroeleccost = AxisArray(zeros(numregions,nhydro), REGION, CLASS[:hydro])
     monthlyinflow = AxisArray(zeros(numregions,nhydro,12), REGION, CLASS[:hydro], 1:12)
     cfhydroinflow = AxisArray(zeros(numregions,nhydro,nhours), REGION, CLASS[:hydro], HOUR)
-    dischargetime = AxisArray(zeros(numregions,3,1+nhydro+nclasses), REGION, [:hydro,:battery,:csp], [CLASS[:hydro]; CLASS[:csp]; :_])
+    dischargetime = AxisArray(zeros(numregions,2,1+nhydro), REGION, [:hydro,:battery], [CLASS[:hydro]; :_])
     
     hydrocapacity[:,:x0] = hydrovars["existingcapac"][activeregions]
     hydrocapacity[:,2:end] = reshape(hydrovars["potentialcapac"][activeregions,:,:], numregions, nhydro-1)
@@ -178,10 +175,9 @@ function makeparameters(sets, options, hourinfo)
     # these countries have mostly run-of-river hydro so discharge times are lower
     dischargetime[intersect([:GER,:UK,:BAL],REGION),:hydro,:x0] .= 300
     # use the GIS data for discharge time for future hydro 
-    dischargetime[:,:hydro,2:end-1-nclasses] = reshape(hydrovars["potentialmeandischargetime"][activeregions,:,:], numregions, nhydro-1)
+    dischargetime[:,:hydro,2:end-1] = reshape(hydrovars["potentialmeandischargetime"][activeregions,:,:], numregions, nhydro-1)
 
     dischargetime[:,:battery,:_] .= 1
-    dischargetime[:,:csp,:] .= cspthermalstoragehours
     dischargetime[isnan.(dischargetime)] = fill(10000, sum(isnan.(dischargetime)))
     dischargetime[dischargetime .> 10000] = fill(10000, sum(dischargetime .> 10000))
 
@@ -241,7 +237,6 @@ function makeparameters(sets, options, hourinfo)
         :battery        150         0.1             1.5         10          0.9         1   # 1h discharge time, 150 €/kW = 150 €/kWh
         :pv             600         0               16          25          1           1
         :pvroof         900         0               20          25          1           1
-        :csp            6000        0               35          30          1           1   # for solar multiple=3, storage=12 hours
         :hydro          10          0               0           80          1           1   # small artificial investcost so it doesn't overinvest in free capacity 
     ]
     techs = techtable[:,1]
@@ -279,17 +274,14 @@ function makeparameters(sets, options, hourinfo)
 
     allclasses = union(sets.CLASS[:pv], sets.CLASS[:hydro], [:_])
     cf = AxisArray(ones(numregions,length(TECH),length(allclasses),nhours), REGION, TECH, allclasses, HOUR)
-    classlimits = AxisArray(zeros(numregions,5,length(CLASS[:pv])), REGION, [:wind, :offwind, :pv, :pvroof, :csp], CLASS[:pv])
-    solarcombinedarea = AxisArray(zeros(numregions,length(CLASS[:pv]),length(CLASS[:csp])), REGION, CLASS[:pv], CLASS[:csp])
+    classlimits = AxisArray(zeros(numregions,4,length(CLASS[:pv])), REGION, [:wind, :offwind, :pv, :pvroof], CLASS[:pv])
 
     cf[:,:wind,1:5,:] = permutedims(reducehours(windvars["CFtime_windonshoreA"][:,activeregions,:], 1, hourinfo), [2,3,1])
     cf[:,:offwind,1:5,:] = permutedims(reducehours(windvars["CFtime_windoffshore"][:,activeregions,:], 1, hourinfo), [2,3,1])
     cf[:,:pv,1:5,:] = permutedims(reducehours(solarvars["CFtime_pvplantA"][:,activeregions,:], 1, hourinfo), [2,3,1])
     cf[:,:pvroof,1:5,:] = permutedims(reducehours(solarvars["CFtime_pvrooftop"][:,activeregions,:], 1, hourinfo), [2,3,1])
-    cf[:,:csp,1:5,:] = permutedims(reducehours(solarvars["CFtime_cspplantA"][:,activeregions,:], 1, hourinfo), [2,3,1])
     cf[:,:wind,6:10,:] = permutedims(reducehours(windvars["CFtime_windonshoreB"][:,activeregions,:], 1, hourinfo), [2,3,1])
     cf[:,:pv,6:10,:] = permutedims(reducehours(solarvars["CFtime_pvplantB"][:,activeregions,:], 1, hourinfo), [2,3,1])
-    cf[:,:csp,6:10,:] = permutedims(reducehours(solarvars["CFtime_cspplantB"][:,activeregions,:], 1, hourinfo), [2,3,1])
     cf[isnan.(cf)] = zeros(sum(isnan.(cf)))
     cf[cf .< 0.01] = zeros(sum(cf .< 0.01))     # set small values to 0 for better numerical stability
 
@@ -297,35 +289,16 @@ function makeparameters(sets, options, hourinfo)
     classlimits[:,:offwind,1:5] = windvars["capacity_offshore"][activeregions,:] * (1 + 0.5*(solarwindarea - 1))    # only half because default offshore area is 33%
     classlimits[:,:pv,1:5] = solarvars["capacity_pvplantA"][activeregions,:] * solarwindarea
     classlimits[:,:pvroof,1:5] = solarvars["capacity_pvrooftop"][activeregions,:] * solarwindarea
-    classlimits[:,:csp,1:5] = solarvars["capacity_cspplantA"][activeregions,:] * solarwindarea
     classlimits[:,:wind,6:10] = windvars["capacity_onshoreB"][activeregions,:] * solarwindarea
     classlimits[:,:pv,6:10] = solarvars["capacity_pvplantB"][activeregions,:] * solarwindarea
-    classlimits[:,:csp,6:10] = solarvars["capacity_cspplantB"][activeregions,:] * solarwindarea
-
-    solarcombinedarea[:,1:5,1:5] = solarvars["solar_overlap_areaA"][activeregions,:,:] * solarwindarea
-    solarcombinedarea[:,6:10,6:10] = solarvars["solar_overlap_areaB"][activeregions,:,:] * solarwindarea
-    pv_density = solarvars["pv_density"]
-    csp_density = solarvars["csp_density"]
 
     investcost = AxisArray(zeros(length(techs),length(allclasses)), techs, allclasses)  # €/kW
     for k in techs, c in CLASS[k]
         investcost[k,c] = baseinvestcost[k]
     end
-    for k in [:wind,:pv,:csp]
+    for k in [:wind,:pv]
         investcost[k,6:10] .+= 200
     end
-
-    # CSP solar tower cost analysis (see CSP cost analysis.xlsx): 
-    # Costs vary with the solar multiple (collector field size) and thermal storage capacity (in hours).
-    # Assume a solar tower plant with solar multiple = 3 and storage = 12 hours costs 9200 USD/kW (2010).
-    # Then assume solar field costs are 35% of total costs and storage about 10% of total costs (roughly inline with IRENA 2012, fig 4.4)
-    # for this plant, and that costs for plants with other parameters vary linearly with solar multiple and storage size.
-    # Finally convert to euro (1.15 USD/EUR) and assume a cost reduction of 25% to 2050. Resulting cost for a 3/12 solar tower: 6000 €/kW.
-    investcost[:csp,:] = investcost[:csp,:] * (0.55 + 0.35*cspsolarmultiple/3 + 0.10*cspthermalstoragehours/12)
-
-    cf[:,:csp,:,:] = cf[:,:csp,:,:] * cspsolarmultiple                          # OK if this surpasses 100%
-    classlimits[:,:csp,:] = classlimits[:,:csp,:] / cspsolarmultiple            # GIS data calculated as peak solar power
-    # The Capacity variable of the model should now be correct (turbine capacity, with a larger solar collector field)
 
     # # check demand/solar synchronization
     # plotly()
@@ -339,7 +312,7 @@ function makeparameters(sets, options, hourinfo)
     return (; cf, transmissionlosses, demand, hydrocapacity, cfhydroinflow, classlimits, transmissionislands,
         efficiency, rampingrate, dischargetime, initialstoragelevel, minflow_existinghydro, emissionsCO2, fuelcost,
         variablecost, smalltransmissionpenalty, investcost, crf, fixedcost, transmissioninvestcost, transmissionfixedcost,
-        hydroeleccost, solarcombinedarea, pv_density, csp_density, cspsolarmultiple)
+        hydroeleccost)
 end
 
 # Run fix_timezone_error() if an error like this is produced (the build step should take care if this for most people):

@@ -84,7 +84,6 @@ const CHARTTECHS = (
         #RGB([164,155,104]/255...), #coal CCS
         RGB([199,218,241]/255...),  #wind
         RGB([149,179,215]/255...),  #wind offshore
-        RGB([214,64,64]/255...),    #solarCSP
         RGB([255,255,64]/255...),   #solarPV
         RGB([240,224,0]/255...),    #PVrooftop
         RGB([255,192,0]/255...),    #CCGT
@@ -96,10 +95,10 @@ const CHARTTECHS = (
     ],
 
     labellookup = Dict(:nuclear => "nuclear", :coal => "coal", :wind => "onshore wind", :offwind => "offshore wind",
-        :csp => "CSP", :pv => "PV plant", :pvroof => "PV rooftop", :gasCCGT => "gas CCGT", :bioCCGT => "bio CCGT",
+        :pv => "PV plant", :pvroof => "PV rooftop", :gasCCGT => "gas CCGT", :bioCCGT => "bio CCGT",
         :hydro => "hydro", :bioGT => "bio GT", :gasGT => "gas GT", :battery => "battery"),
 
-    displaytechs = [:nuclear, :coal, :wind, :offwind, :csp, :pv, :pvroof, :gasCCGT, :bioCCGT, :hydro, :bioGT, :gasGT, :battery]
+    displaytechs = [:nuclear, :coal, :wind, :offwind, :pv, :pvroof, :gasCCGT, :bioCCGT, :hydro, :bioGT, :gasGT, :battery]
 )
 
 
@@ -196,7 +195,7 @@ function analyzeresults(results)
 
         composite = plot(; layout=grid(2,3,widths=[.4,.2,.4,.4,.2,.4]), size=(1850,950),    
                         legend=false, tickfont=16, titlefont=20, optionlist...)
-        for (i,k) in enumerate([:wind, :offwind, :hydro, :pv, :pvroof, :csp])
+        for (i,k) in enumerate([:wind, :offwind, :hydro, :pv, :pvroof])
             colors = [palette[findfirst(displaytechs .== k)]; RGB(0.9,0.9,0.9)]
             classes = (k == :offwind || k == :pvroof) ? CLASS[k][1:length(CLASS[k])÷2] : CLASS[k]
             used = [sum(Capacity[r,k,c] for r in REGION[regs]) for c in classes]

@@ -68,13 +68,13 @@ function supergridruns1()
             for solarwind in [1, 2], nuc in [false]
                 options, hourinfo, sets, params = buildsetsparams(regionset=:Eurasia21, islandindexes=[1:8, 9:15, 16:21],
                         hours=1, maxbioenergy=0.05, carboncap=cap, solarwindarea=solarwind, nuclearallowed=nuc,
-                        transmissionallowed=tm, disabletechs=[:csp])
+                        transmissionallowed=tm, disabletechs=[])
                 newrun!("", options, hourinfo, sets, params, resultslist, allstatus, path, runsuffix)
             end
             for solarwind in [1], nuc in [true]
                 options, hourinfo, sets, params = buildsetsparams(regionset=:Eurasia21, islandindexes=[1:8, 9:15, 16:21],
                         hours=1, maxbioenergy=0.05, carboncap=cap, solarwindarea=solarwind, nuclearallowed=nuc,
-                        transmissionallowed=tm, disabletechs=[:csp])
+                        transmissionallowed=tm, disabletechs=[])
                 newrun!("", options, hourinfo, sets, params, resultslist, allstatus, path, runsuffix)
             end
         end
@@ -92,7 +92,7 @@ function supergridruns2()
                 for solar in [:high, :mid, :low], battery in [:high, :mid, :low]
                     options, hourinfo, sets, params = buildsetsparams(regionset=:Eurasia21, islandindexes=[1:8, 9:15, 16:21],
                             hours=1, maxbioenergy=0.05, carboncap=cap, solarwindarea=solarwind, nuclearallowed=nuc,
-                            transmissionallowed=tm, disabletechs=[:csp])
+                            transmissionallowed=tm, disabletechs=[])
                     solarbatterycosts!(sets, params, solar, battery)
                     newrun!("solar=$solar, battery=$battery", options, hourinfo, sets, params, resultslist, allstatus, path, runsuffix)
                 end
@@ -104,7 +104,7 @@ function supergridruns2()
             for solarwind in [1, 2], nuc in [false]
                 options, hourinfo, sets, params = buildsetsparams(regionset=:Eurasia21, islandindexes=[1:8, 9:15, 16:21],
                         hours=1, maxbioenergy=0.05, carboncap=cap, solarwindarea=solarwind, nuclearallowed=nuc,
-                        transmissionallowed=tm, disabletechs=[:csp])
+                        transmissionallowed=tm, disabletechs=[])
                 params.transmissioninvestcost .*= 0.5
                 params.transmissionfixedcost .*= 0.5
                 newrun!("half_transmission_cost", options, hourinfo, sets, params, resultslist, allstatus, path, runsuffix)

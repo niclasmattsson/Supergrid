@@ -73,11 +73,10 @@ function makevariables(m, sets)
         Transmission[r1 in REGION, r2 in REGION, h in HOUR] >= 0                        # GWh elec/period
         TransmissionCapacity[r1 in REGION, r2 in REGION] >= 0                           # GW elec
         Capacity[r in REGION, k in TECH, c in CLASS[k]] >= 0                            # GW elec
-        SolarCapacity[r in REGION, k in [:pv, :csp], pv in CLASS[:pv], csp in CLASS[:csp]] >= 0     # GW elec
     end #variables
 
     return (; Systemcost, CO2emissions, FuelUse, Electricity, AnnualGeneration, Charging, StorageLevel,
-                    Transmission, TransmissionCapacity, Capacity, SolarCapacity)
+                    Transmission, TransmissionCapacity, Capacity)
 end
 
 function setbounds(sets, params, vars, options)
@@ -86,7 +85,7 @@ function setbounds(sets, params, vars, options)
     (; classlimits, hydrocapacity, transmissionislands, demand) = params
     (; hydroinvestmentsallowed, nuclearallowed, transmissionallowed, disabletechs) = options
     for r in REGION, k in TECH
-        if techtype[k] == :vre || k == :csp
+        if techtype[k] == :vre
             for c in CLASS[k]
                 set_upper_bound(Capacity[r,k,c], classlimits[r,k,c])
             end
@@ -124,10 +123,9 @@ function makeconstraints(m, sets, params, vars, hourinfo, options)
     (; REGION, FUEL, TECH, CLASS, STORAGECLASS, HOUR, techtype, techfuel, reservoirclass) = sets
     (; cf, transmissionlosses, demand, cfhydroinflow, efficiency, rampingrate, dischargetime, initialstoragelevel,
             minflow_existinghydro, emissionsCO2, fuelcost, variablecost, smalltransmissionpenalty, investcost, crf, fixedcost,
-            transmissioninvestcost, transmissionfixedcost, hydroeleccost, solarcombinedarea,
-            pv_density, csp_density, cspsolarmultiple) = params
+            transmissioninvestcost, transmissionfixedcost, hydroeleccost) = params
     (; Systemcost, CO2emissions, FuelUse, Electricity, AnnualGeneration, Charging, StorageLevel,
-            Transmission, TransmissionCapacity, Capacity, SolarCapacity) = vars
+            Transmission, TransmissionCapacity, Capacity) = vars
     (; hoursperperiod) = hourinfo
     (; carbontax, carboncap, rampingconstraints, maxbioenergy, globalnuclearlimit) = options
 
@@ -135,7 +133,7 @@ function makeconstraints(m, sets, params, vars, hourinfo, options)
 
     @constraints m begin
         ElecCapacity[r in REGION, k in TECH, c in CLASS[k], h in HOUR],
-            Electricity[r,k,c,h] <= Capacity[r,k,c] * (k == :csp ? 1 : cf[r,k,c,h]) * hoursperperiod
+            Electricity[r,k,c,h] <= Capacity[r,k,c] * cf[r,k,c,h] * hoursperperiod
 
         ElecDemand[r in REGION, h in HOUR],
             sum(Electricity[r,k,c,h] for k in TECH, c in CLASS[k]) - sum(Charging[r,k,h] for k in TECH if techtype[k] == :storage) +
@@ -147,8 +145,6 @@ function makeconstraints(m, sets, params, vars, hourinfo, options)
             (StorageLevel[r,k,sc,h] - StorageLevel[r,k,sc, (h>1) ? h-1 : length(HOUR)]) / 1 <=  # unit: energy diff per period (TWh/period)
                 0.001 * Charging[r,k,h] +
                 + (k == :hydro ? 0.001 * hoursperperiod * sum(cfhydroinflow[r,c,h] * Capacity[r,:hydro,c] for c in reservoirclass[sc])
-                                : 0.0) +
-                + (k == :csp ? 0.001 * hoursperperiod * sum(cf[r,:csp,c,h] * Capacity[r,:csp,c] for c in reservoirclass[sc])
                                 : 0.0) +
                 - 0.001 * sum(Electricity[r,k,c,h]/efficiency[k] for c in reservoirclass[sc])
 
@@ -165,8 +161,8 @@ function makeconstraints(m, sets, params, vars, hourinfo, options)
             Electricity[r,:hydro,:x0,h] >= minflow_existinghydro * hoursperperiod * cfhydroinflow[r,:x0,h] * Capacity[r,:hydro,:x0]
 
         # We'll add pumped hydro later
-        NoCharging[r in REGION, h in HOUR, k in [:hydro, :csp]],
-            Charging[r,k,h] == 0
+        NoCharging[r in REGION, h in HOUR],
+            Charging[r,:hydro,h] == 0
 
         ChargingNeedsBattery[r in REGION, h in HOUR],
             Charging[r,:battery,h] <= Capacity[r,:battery, :_] * hoursperperiod
@@ -188,20 +184,6 @@ function makeconstraints(m, sets, params, vars, hourinfo, options)
 
         BioLimit[r in REGION],
             sum(AnnualGeneration[r,k] for k in [:bioGT, :bioCCGT]) <= maxbioenergy * sum(demand[r,h] for h in HOUR) * hoursperperiod
-
-        # This does not quite make the variable bound redundant, because e.g. some pixels in PV class 1 are class "0" for CSP,
-        # and are therefore unaffected by this constraint. 
-        SolarOverlap[r in REGION, pv in CLASS[:pv], csp in CLASS[:csp]],
-            SolarCapacity[r,:pv,pv,csp]/pv_density + SolarCapacity[r,:csp,pv,csp]/csp_density/cspsolarmultiple <=
-                solarcombinedarea[r,pv,csp]
-
-        # There could be a minor bug here depending on the numerical class limits. If there are pixels in e.g. PV class a1
-        # which do not belong to any CSP class, then we may miscount PV capacity. But this does not happen with our parameters.
-        PVcapacity[r in REGION, pv in CLASS[:pv]],
-            Capacity[r,:pv,pv] == sum(SolarCapacity[r,:pv,pv,csp] for csp in CLASS[:csp])
-
-        CSPcapacity[r in REGION, csp in CLASS[:csp]],
-            Capacity[r,:csp,csp] == sum(SolarCapacity[r,:csp,pv,csp] for pv in CLASS[:pv])
 
         TotalCO2[r in REGION],
             CO2emissions[r] == sum(FuelUse[r,f] * emissionsCO2[f] for f in FUEL)
