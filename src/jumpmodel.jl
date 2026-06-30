@@ -30,11 +30,11 @@ function initjumpmodel(options)
                 # "BarHomogeneous" => 1,  # 0=no, 1=yes
                 # "BarOrder" => 1,       # -1=auto, 0=Approximate Minimum Degree, 1=Nested Dissection
                 # "BarStart" => 2,       # -1=auto, 0=Asimple, 1=Mehrotra, 2=Modified Mehrotra
-                "Dualize" => 1,
+                # "Dualize" => 1,
                 "Crossover" => 0,       # 0=no, 1=yes
-                "Scaling" => 1,         # -1=auto, 0=no, 1=yes
+                # "Scaling" => 1,         # -1=auto, 0=no, 1=yes
                 # "Presolve" => 4,        # -1=auto, 0=off, 1=fast, 2=normal, 3=aggressive, 4=unlimited (until nothing else possible)
-                # "GPUMode" => 2,       # 0=CPU, 1=GPU (used with PDLP algoritm, only for machine 41)
+                # "GPUMode" => 1,       # 0=CPU, 1=GPU (used with PDLP algoritm, only for machine 41)
                 # "PDLPTol" => 1e-7,
                 "Threads" => threads,
         )
