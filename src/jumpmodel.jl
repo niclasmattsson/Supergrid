@@ -57,23 +57,41 @@ function initjumpmodel(options)
     return m
 end
 
-function makevariables(m, sets)
+function makevariables(m, sets, options)
     (; REGION, FUEL, TECH, CLASS, STORAGECLASS, HOUR, techtype) = sets
+    (; fixedcapacityrun, resultsfile) = options
 
     storagetechs = [k for k in TECH if techtype[k] == :storage]
 
     @variables m begin
-        Systemcost[r in REGION]                                                         # M€/year
-        CO2emissions[r in REGION]                                                       # kton CO2/year
-        FuelUse[r in REGION, f in FUEL] >= 0                                            # GWh fuel/year
-        Electricity[r in REGION, k in TECH, c in CLASS[k], h in HOUR] >= 0              # GWh elec/period
-        AnnualGeneration[r in REGION, k in TECH] >= 0                                   # GWh elec/year
-        Charging[r in REGION, k in storagetechs, h in HOUR] >= 0       # GWh elec/period (electricity used to charge)
+        Systemcost[r in REGION]                                             # M€/year
+        CO2emissions[r in REGION]                                           # kton CO2/year
+        FuelUse[r in REGION, f in FUEL] >= 0                                # GWh fuel/year
+        Electricity[r in REGION, k in TECH, c in CLASS[k], h in HOUR] >= 0  # GWh elec/period
+        AnnualGeneration[r in REGION, k in TECH] >= 0                       # GWh elec/year
+        Charging[r in REGION, k in storagetechs, h in HOUR] >= 0            # GWh elec/period (electricity used to charge)
         StorageLevel[r in REGION, k in storagetechs, c in STORAGECLASS[k], h in HOUR] >= 0  # TWh elec (in storage)
-        Transmission[r1 in REGION, r2 in REGION, h in HOUR] >= 0                        # GWh elec/period
-        TransmissionCapacity[r1 in REGION, r2 in REGION] >= 0                           # GW elec
-        Capacity[r in REGION, k in TECH, c in CLASS[k]] >= 0                            # GW elec
+        Transmission[r1 in REGION, r2 in REGION, h in HOUR] >= 0            # GWh elec/period
     end #variables
+
+    if isempty(fixedcapacityrun)    # capacity expansion mode
+        @variables m begin
+            TransmissionCapacity[r1 in REGION, r2 in REGION] >= 0                           # GW elec
+            Capacity[r in REGION, k in TECH, c in CLASS[k]] >= 0                            # GW elec
+        end #variables
+    else                            # dispatch mode
+        results = loadresults(fixedcapacityrun; resultsfile)
+        if results === nothing
+            error("fixedcapacityrun: run '$fixedcapacityrun' not found in '$resultsfile'.")
+        end
+
+        capac, tcapac = results.Capacity, results.TransmissionCapacity
+
+        @expressions m begin        # expressions are used to fix capacities in dispatch mode
+            Capacity[r in REGION, k in TECH, c in CLASS[k]], capac[r,k,c]                            # GW elec
+            TransmissionCapacity[r1 in REGION, r2 in REGION], tcapac[r1,r2]                       # GW elec
+        end #expressions
+    end
 
     return (; Systemcost, CO2emissions, FuelUse, Electricity, AnnualGeneration, Charging, StorageLevel,
                     Transmission, TransmissionCapacity, Capacity)
@@ -127,7 +145,7 @@ function makeconstraints(m, sets, params, vars, hourinfo, options)
     (; Systemcost, CO2emissions, FuelUse, Electricity, AnnualGeneration, Charging, StorageLevel,
             Transmission, TransmissionCapacity, Capacity) = vars
     (; hoursperperiod) = hourinfo
-    (; carbontax, carboncap, rampingconstraints, maxbioenergy, globalnuclearlimit) = options
+    (; carbontax, carboncap, rampingconstraints, maxbioenergy, globalnuclearlimit, fixedcapacityrun) = options
 
     storagetechs = [k for k in TECH if techtype[k] == :storage]
 
@@ -170,12 +188,6 @@ function makeconstraints(m, sets, params, vars, hourinfo, options)
         MaxTransmissionCapacity[r1 in REGION, r2 in REGION, h in HOUR],
             Transmission[r1,r2,h] <= TransmissionCapacity[r1,r2] * hoursperperiod
 
-        TwoWayStreet[r1 in REGION, r2 in REGION],
-            TransmissionCapacity[r1,r2] == TransmissionCapacity[r2,r1] 
-
-        NoTransmission[r1 in REGION, r2 in REGION; transmissioninvestcost[r1,r2] == 0],
-            TransmissionCapacity[r1,r2] == 0
-
         Calculate_AnnualGeneration[r in REGION, k in TECH],
             AnnualGeneration[r,k] == sum(Electricity[r,k,c,h] for c in CLASS[k], h in HOUR)
 
@@ -207,6 +219,16 @@ function makeconstraints(m, sets, params, vars, hourinfo, options)
         # =#
     end #constraints
 
+    if isempty(fixedcapacityrun)    # capacity expansion mode
+        @constraints m begin
+            TwoWayStreet[r1 in REGION, r2 in REGION],
+                TransmissionCapacity[r1,r2] == TransmissionCapacity[r2,r1] 
+
+            NoTransmission[r1 in REGION, r2 in REGION; transmissioninvestcost[r1,r2] == 0],
+                TransmissionCapacity[r1,r2] == 0
+        end
+    end
+
     if rampingconstraints
         @constraints m begin
             RampingDown[r in REGION, k in TECH, c in CLASS[k], h in HOUR; rampingrate[k] < 1],
@@ -228,9 +250,13 @@ function makeconstraints(m, sets, params, vars, hourinfo, options)
         end
     end
 
-    return (; ElecCapacity, ElecDemand, RampingDown, RampingUp, StorageBalance, MaxStorageCapacity, InitialStorageLevel,
-                MaxTransmissionCapacity, TwoWayStreet, NoTransmission, NoCharging, ChargingNeedsBattery,
-                Calculate_AnnualGeneration, Calculate_FuelUse, TotalCO2, Totalcosts)
+    constraints = (; ElecCapacity, ElecDemand, RampingDown, RampingUp, StorageBalance, MaxStorageCapacity, InitialStorageLevel,
+                MaxTransmissionCapacity, NoCharging, ChargingNeedsBattery, Calculate_AnnualGeneration, Calculate_FuelUse, TotalCO2, Totalcosts)
+    if isempty(fixedcapacityrun)
+        constraints = (; constraints..., TwoWayStreet, NoTransmission)
+    end
+
+    return constraints
 end
 
 function makeobjective(m, sets, vars)
