@@ -9,7 +9,6 @@ include("helperfunctions.jl")
 include("inputdata.jl")
 include("jumpmodel.jl")
 include("output.jl")
-include("iewruns.jl")
 
 defaultoptions() = (
     regionset = :Europe8,             # :Eurasia21, :Europe8
