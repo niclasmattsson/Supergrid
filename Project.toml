@@ -1,11 +1,11 @@
 name = "Supergrid"
 uuid = "32628ed0-2df8-11e9-34a4-b5e7f6273a90"
-authors = ["niclasmattsson <33093224+niclasmattsson@users.noreply.github.com>"]
 version = "0.1.0"
+authors = ["niclasmattsson <33093224+niclasmattsson@users.noreply.github.com>"]
 
 [deps]
 AxisArrays = "39de3d68-74b9-583c-8d2d-e117c070f3a9"
-CPLEX = "a076750e-1247-5638-91d2-ce28b192dca0"
+COPT = "227a2e2d-e949-4d8e-a1da-7384fe6f0b9f"
 Clp = "e2554f3b-3117-50c0-817c-e040a3ddf72d"
 Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
 DelimitedFiles = "8bb1440f-4735-579b-a4ab-409b98df4dab"

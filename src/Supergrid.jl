@@ -3,7 +3,7 @@ module Supergrid
 export runmodel, buildmodel, readresults, saveresults, analyzeresults, listresults, loadresults, makesets, makeparameters,
         fix_timezone_error, chart_energymix_scenarios
 
-using JuMP, CPLEX, Gurobi, GLPK, Clp, AxisArrays, Plots, JLD2, Statistics
+using JuMP, COPT, Gurobi, GLPK, Clp, AxisArrays, Plots, JLD2, Statistics
 
 include("helperfunctions.jl")
 include("inputdata.jl")
@@ -30,7 +30,7 @@ defaultoptions() = (
     selectdays = 1,
     skipdays = 0,
     solver = :cplex,
-    threads = 3,
+    threads = -1,
     showsolverlog = true,
     rampingconstraints = false,
     rampingcosts = false,

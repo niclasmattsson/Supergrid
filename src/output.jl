@@ -42,6 +42,7 @@ function saveresults(results, runname; resultsfile="", group="", compress=true)
         if haskey(file, runname)
             @warn "The run $runname already exists in $resultsfile (new run not saved to disk). "
         else
+            println("Writing results to $resultsfile, key $runname.")
             file[runname] = results
         end
     end

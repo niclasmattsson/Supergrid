@@ -1,31 +1,59 @@
 function initjumpmodel(options)
     (; solver, threads, showsolverlog) = options
-    if solver == :cplex
-        # https://www.ibm.com/support/knowledgecenter/SSSA5P_12.6.0/ilog.odms.studio.help/CPLEX/ReleaseNotes/topics/releasenotes126/newParameterNames.html
-        # https://www.ibm.com/support/knowledgecenter/SSSA5P_12.8.0/ilog.odms.cplex.help/CPLEX/Parameters/topics/introListAlpha.html
-        # https://www.ibm.com/support/knowledgecenter/SSSA5P_12.8.0/ilog.odms.cplex.help/CPLEX/UsrMan/topics/cont_optim/barrier/19_tuning_title_synopsis.html
-        m = Model(CPLEX.Optimizer)
-        set_optimizer_attributes(m, "CPXPARAM_LPMethod"=>4, "CPXPARAM_Threads"=>threads,
-            "CPXPARAM_Read_Scale"=>1, "CPXPARAM_Preprocessing_Dual"=>-1, "CPXPARAM_SolutionType"=>2,
-            "CPXPARAM_Emphasis_Numerical"=>1, "CPXPARAM_ScreenOutput"=>Int(showsolverlog))
-                    # "CPXPARAM_Barrier_Crossover"=>0,   # crossover type: 0 = auto primal/dual
-                    # "CPXPARAM_Barrier_ConvergeTol"=>1e-8 (default), "CPXPARAM_Barrier_Display"=>2,
-                    # "CPXPARAM_Barrier_Crossover"=>-1 or 2, "CPXPARAM_Emphasis_Memory"=>1,
-                    # Tom: "CPXPARAM_Barrier_ColNonzeros"=>200, "CPXPARAM_Preprocessing_Fill"=>0 (doesn't help)
-    elseif solver == :gurobi
-        m = Model(Gurobi.Optimizer)
-        set_optimizer_attributes(m, "Method"=>2, "Threads"=>threads, "Crossover"=>0)
-            # "NumericFocus"=>2, "ScaleFlag"=>3, "Crossover"=>0)
-            # "OptimalityTol"=>1e-9, "FeasibilityTol"=>1e-9, "NumericFocus"=>0-3, "ScaleFlag"=>-1-3
+    cores = haskey(ENV, "JULIA_NUM_THREADS") ? Threads.nthreads() : Sys.CPU_THREADS        # uses computer cores, otherwise JULIA_NUM_THREADS (e.g. defined in cluster)
+    threads = (threads == -1) ? cores : threads
+    if solver == :gurobi
+        # Workaround for bug:
+        # https://discourse.julialang.org/t/how-can-i-clear-solver-attributes-in-jump/57953
+        optimizer = optimizer_with_attributes(
+                Gurobi.Optimizer,
+                "Threads" => threads,                
+                # "BarHomogeneous" => 1,        # 1: enabled
+                "Crossover" => 0,               # 0: disabled
+                # "CrossoverBasis" => 0,        # 0: disabled
+                # "BarConvTol" => 1e-9,                  
+                # "FeasibilityTol" => 1e-9,
+                # "BarOrder" => 1,              # -1=auto, 0=Approximate Minimum Degree, 1=Nested Dissection
+                "Method" => 2,                  # -1: auto, 1: dual simplex, 2: barrier
+                # "Presolve" => 1,              # 2: aggressive
+                # "PreSparsify" => 2,           # 2: aggressive
+                # "NumericFocus" => 2,
+                # "Aggregate" => 2,
+                # "MemLimit" => 250,
+                "ScaleFlag" => 2,
+        )
+    elseif solver == :copt
+        optimizer = optimizer_with_attributes(
+                COPT.Optimizer,
+                "LpMethod" => 2,                # -1=simple auto, 1=Dual simplex, 2=Barrier, 3=Crossover, 4=Concurrent, 5=heuristic auto, 6=PDLP
+                "BarIterLimit" => 1e9,
+                # "BarHomogeneous" => 1,  # 0=no, 1=yes
+                # "BarOrder" => 1,       # -1=auto, 0=Approximate Minimum Degree, 1=Nested Dissection
+                # "BarStart" => 2,       # -1=auto, 0=Asimple, 1=Mehrotra, 2=Modified Mehrotra
+                "Dualize" => 1,
+                "Crossover" => 0,       # 0=no, 1=yes
+                "Scaling" => 1,         # -1=auto, 0=no, 1=yes
+                # "Presolve" => 4,        # -1=auto, 0=off, 1=fast, 2=normal, 3=aggressive, 4=unlimited (until nothing else possible)
+                # "GPUMode" => 2,       # 0=CPU, 1=GPU (used with PDLP algoritm, only for machine 41)
+                # "PDLPTol" => 1e-7,
+                "Threads" => threads,
+        )
     elseif solver == :glpk
-        m = Model(GLPK.Optimizer)
-        set_optimizer_attributes(m, "method"=>:InteriorPoint, "msg_lev"=>GLPK.MSG_ON)
+        optimizer = optimizer_with_attributes(
+                GLPK.Optimizer,
+                "method" => :InteriorPoint,
+                "msg_lev" => GLPK.MSG_ON
+        )
     elseif solver == :clp
-        m = Model(Clp.Optimizer)
-        set_optimizer_attributes(m, "SolveType"=>4, "LogLevel"=>4)
+        optimizer = optimizer_with_attributes(
+                Clp.Optimizer,
+                "SolveType" => 4,
+                "LogLevel" => 4
+        )
     else
         println("No solver installed called $solver.")
     end
+    m = Model(optimizer)
     return m
 end
 
